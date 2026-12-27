@@ -61,3 +61,51 @@ fun licenceLabel(url: String): String {
     val m = Regex("creativecommons\\.org/licenses/([a-z-]+)/([0-9.]+)").find(url) ?: return "Licence: see source"
     return "CC " + m.groupValues[1].uppercase() + " " + m.groupValues[2]
 }
+
+/** Audius /v1/tracks/search response. Only tracks Audius marks as streamable. */
+fun parseAudius(text: String): List<Track> {
+    val data = org.json.JSONObject(text).getJSONArray("data")
+    return (0 until data.length()).map { data.getJSONObject(it) }
+        .filter { it.optBoolean("is_streamable") && it.optString("id").isNotEmpty() }
+        .map {
+            val secs = it.optInt("duration")
+            val link = it.optString("permalink")
+            Track(list = "Online", title = it.optString("title"),
+                artist = it.optJSONObject("user")?.optString("name") ?: "",
+                album = "%d:%02d".format(secs / 60, secs % 60),
+                uri = "https://api.audius.co/v1/tracks/${it.optString("id")}/stream?app_name=RAJMusicPlayer",
+                source = when { link.startsWith("https://") -> link; link.startsWith("/") -> "https://audius.co$link"; else -> "" },
+                art = it.optJSONObject("artwork")?.optString("480x480") ?: "")
+        }
+}
+
+fun parseJamendo(text: String): List<Track> {
+    val json = org.json.JSONObject(text)
+    val head = json.getJSONObject("headers")
+    check(head.getString("status") == "success") { head.optString("error_message") }
+    val data = json.getJSONArray("results")
+    return (0 until data.length()).map { data.getJSONObject(it) }
+        .filter { it.optString("audio").startsWith("https://") }
+        .map {
+            Track(list = "Online", title = it.optString("name"), artist = it.optString("artist_name"),
+                album = it.optString("album_name"), uri = it.optString("audio"),
+                licence = it.optString("license_ccurl"), source = it.optString("shareurl"), art = it.optString("image"))
+        }
+}
+
+/** Internet Archive item metadata: first MP3, only when the item declares an open licence. */
+fun parseArchive(text: String, id: String): Track? {
+    val json = org.json.JSONObject(text)
+    val meta = json.optJSONObject("metadata") ?: return null
+    val licence = meta.optString("licenseurl")
+    if (!licence.contains("creativecommons.org")) return null
+    val files = json.optJSONArray("files") ?: return null
+    val file = (0 until files.length()).map { files.getJSONObject(it) }
+        .firstOrNull { it.optString("name").endsWith(".mp3", true) && it.optString("private") != "true" } ?: return null
+    val path = file.optString("name").split("/").joinToString("/") {
+        java.net.URLEncoder.encode(it, "UTF-8").replace("+", "%20")
+    }
+    return Track(list = "Online", title = meta.optString("title", id), artist = meta.optString("creator"),
+        uri = "https://archive.org/download/$id/$path", licence = licence,
+        source = "https://archive.org/details/$id", art = "https://archive.org/services/img/$id")
+}

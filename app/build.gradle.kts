@@ -11,9 +11,10 @@ android {
         applicationId = "com.raj.music"
         minSdk = 26
         targetSdk = 35
+        buildConfigField("String", "JAMENDO_CLIENT_ID", "\"${System.getenv("JAMENDO_CLIENT_ID") ?: ""}\"")
         val run = System.getenv("GITHUB_RUN_NUMBER")?.toInt() ?: 0
         versionCode = 100 + run
-        versionName = "0.4.$run"
+        versionName = "0.7.$run"
     }
     val keystore = System.getenv("KEYSTORE_FILE")
     if (keystore != null) {
@@ -21,11 +22,11 @@ android {
             storeFile = file(keystore)
             storePassword = System.getenv("KEYSTORE_PASSWORD")
             keyAlias = System.getenv("KEY_ALIAS")
-            keyPassword = System.getenv("KEYSTORE_PASSWORD")
+            keyPassword = System.getenv("KEY_PASSWORD") ?: System.getenv("KEYSTORE_PASSWORD")
         }
         buildTypes.forEach { it.signingConfig = stable }
     }
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; buildConfig = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -39,6 +40,7 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer:1.5.1")
     implementation("androidx.media3:media3-session:1.5.1")
     implementation("androidx.media3:media3-ui:1.5.1")
+    implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("androidx.room:room-ktx:2.6.1")
     ksp("androidx.room:room-compiler:2.6.1")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
